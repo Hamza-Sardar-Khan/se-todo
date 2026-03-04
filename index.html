@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskVault — Secure Todo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 300: '#a5b4fc',
+              400: '#818cf8', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca',
+              800: '#3730a3', 900: '#312e81', 950: '#1e1b4b'
+            }
+          },
+          keyframes: {
+            'fade-in-up': {
+              '0%': { opacity: '0', transform: 'translateY(20px) scale(0.97)' },
+              '100%': { opacity: '1', transform: 'translateY(0) scale(1)' }
+            },
+            'fade-out-down': {
+              '0%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+              '100%': { opacity: '0', transform: 'translateY(20px) scale(0.95)' }
+            },
+            'slide-in': {
+              '0%': { opacity: '0', transform: 'translateY(-10px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' }
+            },
+            'backdrop-in': {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' }
+            },
+            'modal-in': {
+              '0%': { opacity: '0', transform: 'scale(0.9) translateY(20px)' },
+              '100%': { opacity: '1', transform: 'scale(1) translateY(0)' }
+            },
+            'shake': {
+              '0%, 100%': { transform: 'translateX(0)' },
+              '20%, 60%': { transform: 'translateX(-8px)' },
+              '40%, 80%': { transform: 'translateX(8px)' }
+            },
+            'pulse-glow': {
+              '0%, 100%': { boxShadow: '0 0 0 0 rgba(99,102,241,0.4)' },
+              '50%': { boxShadow: '0 0 0 12px rgba(99,102,241,0)' }
+            },
+            'check-bounce': {
+              '0%': { transform: 'scale(0)' },
+              '50%': { transform: 'scale(1.3)' },
+              '100%': { transform: 'scale(1)' }
+            }
+          },
+          animation: {
+            'fade-in-up': 'fade-in-up 0.4s ease-out forwards',
+            'fade-out-down': 'fade-out-down 0.3s ease-in forwards',
+            'slide-in': 'slide-in 0.3s ease-out forwards',
+            'backdrop-in': 'backdrop-in 0.2s ease-out forwards',
+            'modal-in': 'modal-in 0.3s ease-out forwards',
+            'shake': 'shake 0.5s ease-in-out',
+            'pulse-glow': 'pulse-glow 2s infinite',
+            'check-bounce': 'check-bounce 0.3s ease-out forwards'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: #4f46e5 transparent; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #4f46e5; border-radius: 999px; }
+    .task-card { transition: all 0.3s cubic-bezier(0.4,0,0.2,1); }
+    .task-card:hover { transform: translateY(-2px); }
+    .glass { backdrop-filter: blur(16px) saturate(180%); -webkit-backdrop-filter: blur(16px) saturate(180%); }
+    .completed-text { text-decoration: line-through; color: #94a3b8; }
+    input:focus, textarea:focus { outline: none; }
+    .toast-enter { animation: slide-in 0.3s ease-out forwards; }
+    .gradient-border {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6, #ec4899);
+      padding: 1px;
+      border-radius: 1rem;
+    }
+    .bg-mesh {
+      background-color: #0f172a;
+      background-image:
+        radial-gradient(at 27% 37%, #1e1b4b 0px, transparent 50%),
+        radial-gradient(at 97% 21%, #172554 0px, transparent 50%),
+        radial-gradient(at 52% 99%, #1e1b4b 0px, transparent 50%),
+        radial-gradient(at 10% 29%, #0c4a6e 0px, transparent 50%),
+        radial-gradient(at 97% 96%, #172554 0px, transparent 50%),
+        radial-gradient(at 33% 50%, #312e81 0px, transparent 50%),
+        radial-gradient(at 79% 53%, #1e1b4b 0px, transparent 50%);
+    }
+    .question-bubble { animation: fade-in-up 0.3s ease-out forwards; }
+  </style>
+</head>
+<body class="bg-mesh min-h-screen font-sans text-white selection:bg-brand-500/30">
+
+  <!-- Floating particles background -->
+  <div class="fixed inset-0 overflow-hidden pointer-events-none z-0" id="particles"></div>
+
+  <!-- Main Container -->
+  <div class="relative z-10 max-w-3xl mx-auto px-4 py-8 sm:py-12">
+
+    <!-- Header -->
+    <header class="text-center mb-10 animate-fade-in-up">
+      <div class="inline-flex items-center gap-2 mb-4 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-sm text-brand-300">
+        <span class="relative flex h-2 w-2">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-brand-500"></span>
+        </span>
+        Secure Task Manager
+      </div>
+      <h1 class="text-4xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-white via-brand-200 to-brand-400 bg-clip-text text-transparent">
+        Wattu Maseir
+      </h1>
+      <p class="mt-3 text-slate-400 text-base max-w-md mx-auto">
+        Jo bhi tasks hon yahan mein mention kar dun ga, or ap log mujh se pooch sakte ho un tasks ke baare mein. Let's keep track of everything in one secure place!
+      </p>
+    </header>
+
+    <!-- Action Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-8 animate-fade-in-up" style="animation-delay:0.1s">
+      <div class="flex items-center gap-2">
+        <span id="taskCount" class="text-sm text-slate-400">0 tasks</span>
+        <span id="adminBadge" class="hidden items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          Admin
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="lockBtn" onclick="handleLock()" class="group flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-sm font-medium transition-all duration-300">
+          <svg id="lockIcon" class="w-4 h-4 text-slate-400 group-hover:text-brand-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          <span id="lockText">Unlock Admin</span>
+        </button>
+        <button id="addBtn" onclick="openAddModal()" class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-500 hover:to-brand-400 text-sm font-semibold shadow-lg shadow-brand-500/25 hover:shadow-brand-500/40 transition-all duration-300 hover:scale-[1.03] active:scale-[0.98]">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Add Task
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="flex gap-1 p-1 rounded-xl bg-white/5 border border-white/10 mb-6 animate-fade-in-up" style="animation-delay:0.15s">
+      <button onclick="filterTasks('all')" data-filter="all" class="filter-tab flex-1 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 bg-brand-600 text-white">All</button>
+      <button onclick="filterTasks('active')" data-filter="active" class="filter-tab flex-1 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 text-slate-400 hover:text-white hover:bg-white/5">Active</button>
+      <button onclick="filterTasks('completed')" data-filter="completed" class="filter-tab flex-1 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 text-slate-400 hover:text-white hover:bg-white/5">Completed</button>
+    </div>
+
+    <!-- Task List -->
+    <div id="taskList" class="space-y-3">
+      <!-- Tasks rendered here -->
+    </div>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="hidden text-center py-20 animate-fade-in-up">
+      <div class="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-white/5 border border-white/10 mb-5">
+        <svg class="w-10 h-10 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+      </div>
+      <h3 class="text-lg font-semibold text-slate-400 mb-1">No tasks yet</h3>
+      <p class="text-slate-500 text-sm">Click "Add Task" to create your first task.</p>
+    </div>
+  </div>
+
+  <!-- Password Modal -->
+  <div id="passwordModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/60 glass animate-backdrop-in" onclick="closePasswordModal()"></div>
+    <div class="relative w-full max-w-sm animate-modal-in">
+      <div class="bg-slate-900/90 glass border border-white/10 rounded-2xl p-6 shadow-2xl">
+        <div class="flex items-center justify-center w-14 h-14 mx-auto mb-5 rounded-2xl bg-brand-500/10 border border-brand-500/20">
+          <svg class="w-7 h-7 text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+        </div>
+        <h3 class="text-xl font-bold text-center mb-1">Admin Access</h3>
+        <p class="text-sm text-slate-400 text-center mb-5">Enter the secret key to unlock admin features.</p>
+        <div class="relative mb-4">
+          <input id="passwordInput" type="password" placeholder="Enter password..."
+            class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-brand-500 text-white placeholder-slate-500 transition-all duration-300"
+            onkeydown="if(event.key==='Enter') verifyPassword()" />
+          <button onclick="togglePasswordVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors">
+            <svg id="eyeIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+          </button>
+        </div>
+        <p id="passwordError" class="hidden text-red-400 text-xs mb-3 text-center">Incorrect password. Try again.</p>
+        <button onclick="verifyPassword()" class="w-full py-3 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-500 hover:to-brand-400 text-sm font-semibold shadow-lg shadow-brand-500/25 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
+          Unlock
+        </button>
+        <button onclick="closePasswordModal()" class="w-full mt-2 py-2.5 rounded-xl text-sm text-slate-400 hover:text-white hover:bg-white/5 transition-all duration-300">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Task Modal -->
+  <div id="taskModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/60 glass animate-backdrop-in" onclick="closeTaskModal()"></div>
+    <div class="relative w-full max-w-md animate-modal-in">
+      <div class="bg-slate-900/90 glass border border-white/10 rounded-2xl p-6 shadow-2xl">
+        <h3 id="taskModalTitle" class="text-xl font-bold mb-5">New Task</h3>
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-400 mb-1.5">Heading</label>
+            <input id="taskTitleInput" type="text" placeholder="What needs to be done?"
+              class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-brand-500 text-white placeholder-slate-500 transition-all duration-300" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-400 mb-1.5">Description</label>
+            <textarea id="taskDescInput" rows="3" placeholder="Add details about this task..."
+              class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-brand-500 text-white placeholder-slate-500 transition-all duration-300 resize-none"></textarea>
+          </div>
+        </div>
+        <div class="flex gap-3 mt-6">
+          <button onclick="closeTaskModal()" class="flex-1 py-3 rounded-xl text-sm font-medium text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all duration-300">
+            Cancel
+          </button>
+          <button onclick="saveTask()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-500 hover:to-brand-400 text-sm font-semibold shadow-lg shadow-brand-500/25 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
+            Save Task
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Question Modal -->
+  <div id="questionModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/60 glass animate-backdrop-in" onclick="closeQuestionModal()"></div>
+    <div class="relative w-full max-w-lg animate-modal-in">
+      <div class="bg-slate-900/90 glass border border-white/10 rounded-2xl shadow-2xl flex flex-col" style="max-height:80vh">
+        <div class="p-6 border-b border-white/10">
+          <h3 class="text-xl font-bold">Ask About Task</h3>
+          <p id="questionTaskTitle" class="text-sm text-slate-400 mt-1 truncate"></p>
+        </div>
+        <div id="questionChat" class="flex-1 overflow-y-auto p-6 space-y-4 min-h-[200px]">
+          <div class="question-bubble flex justify-start">
+            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%]">
+              <p class="text-sm text-slate-300">Hi! Ask me anything about this task and I'll help based on the task details.</p>
+            </div>
+          </div>
+        </div>
+        <div class="p-4 border-t border-white/10">
+          <div class="flex gap-2">
+            <input id="questionInput" type="text" placeholder="Type your question..."
+              class="flex-1 px-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:border-brand-500 text-white placeholder-slate-500 transition-all duration-300"
+              onkeydown="if(event.key==='Enter') askQuestion()" />
+            <button onclick="askQuestion()" class="px-5 py-3 rounded-xl bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-500 hover:to-brand-400 text-sm font-semibold transition-all duration-300 hover:scale-[1.03] active:scale-[0.98]">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/60 glass animate-backdrop-in" onclick="closeDeleteModal()"></div>
+    <div class="relative w-full max-w-sm animate-modal-in">
+      <div class="bg-slate-900/90 glass border border-white/10 rounded-2xl p-6 shadow-2xl text-center">
+        <div class="flex items-center justify-center w-14 h-14 mx-auto mb-4 rounded-2xl bg-red-500/10 border border-red-500/20">
+          <svg class="w-7 h-7 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+        </div>
+        <h3 class="text-lg font-bold mb-1">Delete Task?</h3>
+        <p class="text-sm text-slate-400 mb-6">This action cannot be undone.</p>
+        <div class="flex gap-3">
+          <button onclick="closeDeleteModal()" class="flex-1 py-3 rounded-xl text-sm font-medium text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all duration-300">Cancel</button>
+          <button onclick="confirmDelete()" class="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-sm font-semibold transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastContainer" class="fixed top-6 right-6 z-[100] space-y-3"></div>
+
+  <script>
+    // ─── State ───────────────────────────────────────────────────────
+    const ADMIN_PASSWORD = 'jarvis';
+    let isAdmin = false;
+    let currentFilter = 'all';
+    let editingTaskId = null;
+    let deletingTaskId = null;
+    let questionTaskId = null;
+    let passwordAction = null; // 'unlock', 'add', 'delete'
+
+    function getTasks() {
+      return JSON.parse(localStorage.getItem('taskvault_tasks') || '[]');
+    }
+    function saveTasks(tasks) {
+      localStorage.setItem('taskvault_tasks', JSON.stringify(tasks));
+    }
+
+    // ─── Rendering ──────────────────────────────────────────────────
+    function renderTasks() {
+      const tasks = getTasks();
+      const list = document.getElementById('taskList');
+      const empty = document.getElementById('emptyState');
+      const count = document.getElementById('taskCount');
+
+      let filtered = tasks;
+      if (currentFilter === 'active') filtered = tasks.filter(t => !t.completed);
+      if (currentFilter === 'completed') filtered = tasks.filter(t => t.completed);
+
+      const total = tasks.length;
+      const done = tasks.filter(t => t.completed).length;
+      count.textContent = `${total} task${total !== 1 ? 's' : ''} · ${done} done`;
+
+      if (filtered.length === 0) {
+        list.innerHTML = '';
+        empty.classList.remove('hidden');
+        empty.classList.add('flex');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      empty.classList.remove('flex');
+
+      list.innerHTML = filtered.map((task, i) => `
+        <div class="task-card group bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.12] rounded-2xl p-5 animate-fade-in-up" style="animation-delay:${i * 0.05}s" data-id="${task.id}">
+          <div class="flex items-start gap-4">
+            <button onclick="toggleTask('${task.id}')" class="mt-1 flex-shrink-0 w-6 h-6 rounded-lg border-2 ${task.completed ? 'bg-brand-500 border-brand-500' : 'border-slate-600 hover:border-brand-400'} transition-all duration-300 flex items-center justify-center">
+              ${task.completed ? '<svg class="w-4 h-4 text-white animate-check-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>' : ''}
+            </button>
+            <div class="flex-1 min-w-0">
+              <h4 class="text-base font-semibold ${task.completed ? 'completed-text' : 'text-white'} transition-all duration-300">${escapeHtml(task.title)}</h4>
+              <p class="mt-1 text-sm ${task.completed ? 'completed-text' : 'text-slate-400'} leading-relaxed transition-all duration-300">${escapeHtml(task.description)}</p>
+              <div class="flex items-center gap-2 mt-3">
+                <span class="text-xs text-slate-600">${formatDate(task.createdAt)}</span>
+                ${task.completed ? '<span class="text-xs text-emerald-500/70 flex items-center gap-1"><svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>Completed</span>' : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+              <button onclick="openQuestionModal('${task.id}')" title="Ask about task" class="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-brand-400 transition-all duration-300">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </button>
+              ${isAdmin ? `
+              <button onclick="openEditModal('${task.id}')" title="Edit task" class="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-amber-400 transition-all duration-300">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+              </button>
+              <button onclick="openDeleteModal('${task.id}')" title="Delete task" class="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-red-400 transition-all duration-300">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ─── Task Operations ────────────────────────────────────────────
+    function toggleTask(id) {
+      const tasks = getTasks();
+      const task = tasks.find(t => t.id === id);
+      if (task) {
+        task.completed = !task.completed;
+        saveTasks(tasks);
+        renderTasks();
+        showToast(task.completed ? 'Task completed!' : 'Task marked active', task.completed ? 'success' : 'info');
+      }
+    }
+
+    function saveTask() {
+      const title = document.getElementById('taskTitleInput').value.trim();
+      const description = document.getElementById('taskDescInput').value.trim();
+      if (!title) {
+        document.getElementById('taskTitleInput').classList.add('border-red-500');
+        document.getElementById('taskTitleInput').classList.add('animate-shake');
+        setTimeout(() => {
+          document.getElementById('taskTitleInput').classList.remove('animate-shake');
+        }, 500);
+        return;
+      }
+
+      const tasks = getTasks();
+      if (editingTaskId) {
+        const task = tasks.find(t => t.id === editingTaskId);
+        if (task) {
+          task.title = title;
+          task.description = description;
+        }
+        showToast('Task updated!', 'success');
+      } else {
+        tasks.unshift({
+          id: crypto.randomUUID(),
+          title,
+          description,
+          completed: false,
+          createdAt: new Date().toISOString()
+        });
+        showToast('Task created!', 'success');
+      }
+
+      saveTasks(tasks);
+      closeTaskModal();
+      renderTasks();
+    }
+
+    function confirmDelete() {
+      if (!deletingTaskId) return;
+      let tasks = getTasks();
+      tasks = tasks.filter(t => t.id !== deletingTaskId);
+      saveTasks(tasks);
+      closeDeleteModal();
+      renderTasks();
+      showToast('Task deleted', 'error');
+    }
+
+    // ─── Filter ─────────────────────────────────────────────────────
+    function filterTasks(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        if (btn.dataset.filter === filter) {
+          btn.classList.add('bg-brand-600', 'text-white');
+          btn.classList.remove('text-slate-400');
+        } else {
+          btn.classList.remove('bg-brand-600', 'text-white');
+          btn.classList.add('text-slate-400');
+        }
+      });
+      renderTasks();
+    }
+
+    // ─── Admin / Password ───────────────────────────────────────────
+    function handleLock() {
+      if (isAdmin) {
+        isAdmin = false;
+        updateAdminUI();
+        renderTasks();
+        showToast('Admin locked', 'info');
+        return;
+      }
+      passwordAction = 'unlock';
+      openPasswordModal();
+    }
+
+    function openAddModal() {
+      if (!isAdmin) {
+        passwordAction = 'add';
+        openPasswordModal();
+        return;
+      }
+      editingTaskId = null;
+      document.getElementById('taskModalTitle').textContent = 'New Task';
+      document.getElementById('taskTitleInput').value = '';
+      document.getElementById('taskDescInput').value = '';
+      showModal('taskModal');
+    }
+
+    function openEditModal(id) {
+      if (!isAdmin) return;
+      const task = getTasks().find(t => t.id === id);
+      if (!task) return;
+      editingTaskId = id;
+      document.getElementById('taskModalTitle').textContent = 'Edit Task';
+      document.getElementById('taskTitleInput').value = task.title;
+      document.getElementById('taskDescInput').value = task.description;
+      showModal('taskModal');
+    }
+
+    function openDeleteModal(id) {
+      if (!isAdmin) return;
+      deletingTaskId = id;
+      showModal('deleteModal');
+    }
+
+    function verifyPassword() {
+      const input = document.getElementById('passwordInput');
+      const errEl = document.getElementById('passwordError');
+      if (input.value === ADMIN_PASSWORD) {
+        isAdmin = true;
+        updateAdminUI();
+        closePasswordModal();
+        renderTasks();
+        showToast('Admin unlocked!', 'success');
+        if (passwordAction === 'add') {
+          setTimeout(() => openAddModal(), 300);
+        }
+      } else {
+        errEl.classList.remove('hidden');
+        input.classList.add('border-red-500', 'animate-shake');
+        setTimeout(() => input.classList.remove('animate-shake'), 500);
+      }
+    }
+
+    function updateAdminUI() {
+      const badge = document.getElementById('adminBadge');
+      const lockIcon = document.getElementById('lockIcon');
+      const lockText = document.getElementById('lockText');
+      if (isAdmin) {
+        badge.classList.remove('hidden');
+        badge.classList.add('inline-flex');
+        lockText.textContent = 'Lock';
+        lockIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/>';
+      } else {
+        badge.classList.add('hidden');
+        badge.classList.remove('inline-flex');
+        lockText.textContent = 'Unlock Admin';
+        lockIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>';
+      }
+    }
+
+    function togglePasswordVisibility() {
+      const input = document.getElementById('passwordInput');
+      const icon = document.getElementById('eyeIcon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L6.05 6.05m3.828 3.828l4.242 4.242M6.05 6.05l3.828 3.828M6.05 6.05L3 3m3.05 3.05l4.243 4.243M21 21l-3.05-3.05m0 0l-4.243-4.243"/>';
+      } else {
+        input.type = 'password';
+        icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>';
+      }
+    }
+
+    // ─── Question / Chat ────────────────────────────────────────────
+    function openQuestionModal(id) {
+      questionTaskId = id;
+      const task = getTasks().find(t => t.id === id);
+      if (!task) return;
+      document.getElementById('questionTaskTitle').textContent = task.title;
+      document.getElementById('questionChat').innerHTML = `
+        <div class="question-bubble flex justify-start">
+          <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%]">
+            <p class="text-sm text-slate-300">Hi! Ask me anything about <strong class="text-white">"${escapeHtml(task.title)}"</strong> and I'll help based on the task details.</p>
+          </div>
+        </div>`;
+      document.getElementById('questionInput').value = '';
+      showModal('questionModal');
+      setTimeout(() => document.getElementById('questionInput').focus(), 300);
+    }
+
+    function askQuestion() {
+      const input = document.getElementById('questionInput');
+      const question = input.value.trim();
+      if (!question) return;
+
+      const chat = document.getElementById('questionChat');
+      const task = getTasks().find(t => t.id === questionTaskId);
+      if (!task) return;
+
+      // Add user message
+      chat.innerHTML += `
+        <div class="question-bubble flex justify-end">
+          <div class="bg-brand-600/30 border border-brand-500/20 rounded-2xl rounded-tr-sm px-4 py-3 max-w-[85%]">
+            <p class="text-sm text-white">${escapeHtml(question)}</p>
+          </div>
+        </div>`;
+
+      input.value = '';
+
+      // Generate smart response
+      const answer = generateAnswer(question, task);
+
+      setTimeout(() => {
+        chat.innerHTML += `
+          <div class="question-bubble flex justify-start">
+            <div class="bg-white/5 border border-white/10 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%]">
+              <p class="text-sm text-slate-300">${answer}</p>
+            </div>
+          </div>`;
+        chat.scrollTop = chat.scrollHeight;
+      }, 400);
+
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function generateAnswer(question, task) {
+      const q = question.toLowerCase();
+      const status = task.completed ? 'completed' : 'still active (not completed)';
+
+      if (q.includes('status') || q.includes('done') || q.includes('complete') || q.includes('finished')) {
+        return `This task is currently <strong>${status}</strong>.`;
+      }
+      if (q.includes('when') || q.includes('created') || q.includes('date') || q.includes('time')) {
+        return `This task was created on <strong>${new Date(task.createdAt).toLocaleString()}</strong>.`;
+      }
+      if (q.includes('what') || q.includes('about') || q.includes('describe') || q.includes('detail') || q.includes('description')) {
+        return `<strong>Heading:</strong> ${escapeHtml(task.title)}<br><strong>Description:</strong> ${task.description ? escapeHtml(task.description) : 'No description provided.'}<br><strong>Status:</strong> ${status}`;
+      }
+      if (q.includes('priority') || q.includes('important') || q.includes('urgent')) {
+        return `No explicit priority is set for this task. Based on the description "${escapeHtml(task.title)}", you might want to assess its urgency in the context of your other tasks.`;
+      }
+      if (q.includes('help') || q.includes('how')) {
+        return `Here's what I know about this task:<br>• <strong>Title:</strong> ${escapeHtml(task.title)}<br>• <strong>Description:</strong> ${task.description ? escapeHtml(task.description) : 'None'}<br>• <strong>Status:</strong> ${status}<br>• <strong>Created:</strong> ${new Date(task.createdAt).toLocaleDateString()}<br><br>You can ask about its status, creation date, details, or anything else!`;
+      }
+      if (q.includes('delete') || q.includes('remove')) {
+        return `To delete this task, you need <strong>admin access</strong>. Click "Unlock Admin" and enter the secret key, then use the delete button on the task card.`;
+      }
+      if (q.includes('edit') || q.includes('update') || q.includes('change') || q.includes('modify')) {
+        return `To edit this task, you need <strong>admin access</strong>. Unlock admin mode first, then hover over the task and click the edit icon.`;
+      }
+
+      // Default
+      return `Here's what I can tell you about "<strong>${escapeHtml(task.title)}</strong>":<br>• <strong>Description:</strong> ${task.description ? escapeHtml(task.description) : 'No details added.'}<br>• <strong>Status:</strong> ${status}<br>• <strong>Created:</strong> ${new Date(task.createdAt).toLocaleDateString()}<br><br>Feel free to ask more specific questions!`;
+    }
+
+    // ─── Modal Helpers ──────────────────────────────────────────────
+    function showModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.body.style.overflow = '';
+    }
+
+    function openPasswordModal() {
+      document.getElementById('passwordInput').value = '';
+      document.getElementById('passwordError').classList.add('hidden');
+      document.getElementById('passwordInput').classList.remove('border-red-500');
+      showModal('passwordModal');
+      setTimeout(() => document.getElementById('passwordInput').focus(), 300);
+    }
+    function closePasswordModal() { closeModal('passwordModal'); }
+    function closeTaskModal() { closeModal('taskModal'); editingTaskId = null; }
+    function closeDeleteModal() { closeModal('deleteModal'); deletingTaskId = null; }
+    function closeQuestionModal() { closeModal('questionModal'); questionTaskId = null; }
+
+    // ─── Toast ──────────────────────────────────────────────────────
+    function showToast(message, type = 'info') {
+      const colors = {
+        success: 'bg-emerald-900/80 border-emerald-500/30 text-emerald-300',
+        error: 'bg-red-900/80 border-red-500/30 text-red-300',
+        info: 'bg-brand-900/80 border-brand-500/30 text-brand-300'
+      };
+      const icons = {
+        success: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+        error: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+        info: '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>'
+      };
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `toast-enter flex items-center gap-3 px-4 py-3 rounded-xl glass border ${colors[type]} shadow-2xl`;
+      toast.innerHTML = `
+        <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">${icons[type]}</svg>
+        <span class="text-sm font-medium">${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(20px)';
+        toast.style.transition = 'all 0.3s ease-in';
+        setTimeout(() => toast.remove(), 300);
+      }, 2500);
+    }
+
+    // ─── Utilities ──────────────────────────────────────────────────
+    function escapeHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str || '';
+      return d.innerHTML;
+    }
+
+    function formatDate(iso) {
+      const d = new Date(iso);
+      const now = new Date();
+      const diff = now - d;
+      if (diff < 60000) return 'Just now';
+      if (diff < 3600000) return `${Math.floor(diff/60000)}m ago`;
+      if (diff < 86400000) return `${Math.floor(diff/3600000)}h ago`;
+      if (diff < 604800000) return `${Math.floor(diff/86400000)}d ago`;
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    // ─── Particles ──────────────────────────────────────────────────
+    function createParticles() {
+      const container = document.getElementById('particles');
+      for (let i = 0; i < 30; i++) {
+        const p = document.createElement('div');
+        const size = Math.random() * 3 + 1;
+        p.className = 'absolute rounded-full bg-brand-500/10';
+        p.style.cssText = `
+          width: ${size}px; height: ${size}px;
+          left: ${Math.random()*100}%; top: ${Math.random()*100}%;
+          animation: float-${i%3} ${15+Math.random()*20}s infinite linear;
+        `;
+        container.appendChild(p);
+      }
+      const style = document.createElement('style');
+      style.textContent = `
+        @keyframes float-0 { 0%,100%{transform:translateY(0) translateX(0)} 50%{transform:translateY(-30px) translateX(20px)} }
+        @keyframes float-1 { 0%,100%{transform:translateY(0) translateX(0)} 50%{transform:translateY(20px) translateX(-30px)} }
+        @keyframes float-2 { 0%,100%{transform:translateY(0) translateX(0)} 50%{transform:translateY(-20px) translateX(-20px)} }
+      `;
+      document.head.appendChild(style);
+    }
+
+    // ─── Keyboard shortcuts ─────────────────────────────────────────
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closePasswordModal();
+        closeTaskModal();
+        closeDeleteModal();
+        closeQuestionModal();
+      }
+    });
+
+    // ─── Seed demo data ─────────────────────────────────────────────
+    function seedDemoData() {
+      if (getTasks().length === 0) {
+        const demos = [
+          { id: crypto.randomUUID(), title: 'Design Landing Page', description: 'Create a modern, responsive landing page with hero section, features grid, and CTA. Use the brand color palette and ensure mobile-first design.', completed: false, createdAt: new Date(Date.now() - 86400000).toISOString() },
+          { id: crypto.randomUUID(), title: 'Set Up CI/CD Pipeline', description: 'Configure GitHub Actions for automated testing and deployment. Include linting, unit tests, and staging deployment steps.', completed: true, createdAt: new Date(Date.now() - 172800000).toISOString() },
+          { id: crypto.randomUUID(), title: 'API Documentation', description: 'Write comprehensive API docs using OpenAPI/Swagger spec. Cover all endpoints, request/response schemas, and authentication flows.', completed: false, createdAt: new Date(Date.now() - 259200000).toISOString() }
+        ];
+        saveTasks(demos);
+      }
+    }
+
+    // ─── Init ───────────────────────────────────────────────────────
+    createParticles();
+    seedDemoData();
+    renderTasks();
+  </script>
+</body>
+</html>
